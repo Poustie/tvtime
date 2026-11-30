@@ -164,7 +164,11 @@ function applyTmdbOverrides() {
   }
   if (!tmdbCache.movies) tmdbCache.movies = {};
   for (const [name, rec] of Object.entries(userState.movieTmdb || {})) {
-    if (rec) tmdbCache.movies[name] = rec;
+    if (!rec) continue;
+    const c = tmdbCache.movies[name];
+    // Même film déjà complété (titre FR, version) : on le garde, avec l'affiche choisie par l'utilisateur.
+    if (c && c.id != null && String(c.id) === String(rec.id) && 'title' in c) tmdbCache.movies[name] = Object.assign({}, c, { poster: rec.poster || c.poster });
+    else tmdbCache.movies[name] = rec;
   }
 }
 
@@ -289,16 +293,25 @@ function addCustomMovie(hit) {
   const idOf = (n) => { const r = (userState.movieTmdb && userState.movieTmdb[n]) || (tmdbCache.movies && tmdbCache.movies[n]); return r && r.id; };
   const hitYear = +movieYear({ releaseDate: hit.release_date || '' }) || 0;
   // Même id TMDB = même film ; même titre = même film sauf si l'id diffère ou si l'année s'écarte de plus d'un an (« Dune » 1984 / 2021).
-  const same = all.find(m => {
-    const id = idOf(m.name);
-    if (hit.id != null && id != null) return id === hit.id;
-    if (_normName(m.name) !== _normName(name)) return false;
-    const y = +movieYear(m) || 0;
+  // Un film relié au même id passe avant un homonyme non relié.
+  const sameTitle = (m) => {
+    if (_normName(m.name) !== _normName(name) && _normName(splitMovieKey(m.name).title) !== _normName(name)) return false;
+    const y = +movieYearOrKey(m) || 0;
     return !(y && hitYear && Math.abs(y - hitYear) > 1);
+  };
+  const same = (hit.id != null && all.find(m => idOf(m.name) != null && String(idOf(m.name)) === String(hit.id))) || all.find(m => {
+    const id = idOf(m.name);
+    return (hit.id != null && id != null) ? false : sameTitle(m);
   });
   if (same) { toast(`Déjà dans votre bibliothèque : ${movieDisplayName(same)}`); return same.name; }
-  // Les films sont repérés par leur nom : un homonyme d'une autre année reçoit son année dans la clé.
-  if (all.some(m => m.name === name)) name = hitYear ? `${name} (${hitYear})` : `${name} (${hit.id})`;
+  // Les films sont repérés par leur nom : un homonyme reçoit son année (puis son id) dans la clé, jamais une clé déjà prise.
+  const taken = (n) => all.some(m => m.name === n);
+  if (taken(name)) {
+    const base = name;
+    name = hitYear ? `${base} (${hitYear})` : `${base} (${hit.id})`;
+    if (taken(name)) name = `${base} (${hit.id})`;
+    for (let i = 2; taken(name); i++) name = `${base} (${hit.id}-${i})`;
+  }
   userState.customMovies.push({ name, releaseDate: hit.release_date || '', runtime: null, status: 'towatch', custom: true, addedAt: new Date().toISOString() });
   setMovieTmdb(name, hit); // stores poster + id
   scheduleSaveState();

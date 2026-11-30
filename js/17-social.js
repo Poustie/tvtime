@@ -682,40 +682,53 @@ async function mergeSharedList(parsed) {
   const movTmdb = userState.movieTmdb || {};
   const movId = (name) => { const r = movTmdb[name] || (tmdbCache.movies && tmdbCache.movies[name]); return r && r.id != null ? String(r.id) : null; };
   // Everything I already have (catalogue + my own additions).
-  const haveTvdb = new Set(), haveTmdb = new Set(), haveShowName = new Set();
+  // Un même titre ne suffit pas à dire « déjà là » : deux ids TMDB différents (ou des années trop éloignées) = deux œuvres.
+  const haveTvdb = new Set(), haveTmdb = new Set(), haveShowName = new Map();
+  const addShowName = (name, tid) => { const k = _normName(name); if (!haveShowName.has(k)) haveShowName.set(k, []); haveShowName.get(k).push(tid != null ? String(tid) : null); };
   for (const s of (DATA.shows || [])) {
     if (s.tvdbId != null) haveTvdb.add(String(s.tvdbId));
     const tid = (s.tvdbId != null ? tmdbCache.map[s.tvdbId] : null) ?? (showTmdb[showKey(s)] ?? null);
     if (tid != null) haveTmdb.add(String(tid));
-    haveShowName.add(_normName(s.name));
+    addShowName(s.name, tid);
   }
   for (const cs of userState.customShows) {
     if (cs.tvdbId != null) haveTvdb.add(String(cs.tvdbId));
     if (cs.tmdbId != null) haveTmdb.add(String(cs.tmdbId));
-    haveShowName.add(_normName(cs.name));
+    addShowName(cs.name, cs.tmdbId);
   }
-  const haveMovieName = new Set(), haveMovieTmdb = new Set();
-  for (const m of (DATA.movies || [])) { haveMovieName.add(_normName(m.name)); const id = movId(m.name); if (id) haveMovieTmdb.add(id); }
-  for (const cm of userState.customMovies) { haveMovieName.add(_normName(cm.name)); const id = movId(cm.name); if (id) haveMovieTmdb.add(id); }
+  const haveMovies = [], haveMovieTmdb = new Set(), movieNames = new Set();
+  const addMovie = (m) => { const id = movId(m.name); haveMovies.push({ n: _normName(m.name), t: _normName(splitMovieKey(m.name).title), id, y: +movieYearOrKey(m) || 0 }); movieNames.add(m.name); if (id) haveMovieTmdb.add(id); };
+  for (const m of (DATA.movies || [])) addMovie(m);
+  for (const cm of userState.customMovies) addMovie(cm);
   let addedShows = 0, addedMovies = 0;
   const now = new Date().toISOString();
   for (const s of (parsed.shows || [])) {
     const nm = _normName(s.name); if (!nm) continue;
+    const tid = s.tmdbId != null ? String(s.tmdbId) : null;
     if ((s.tvdbId != null && haveTvdb.has(String(s.tvdbId))) ||
-        (s.tmdbId != null && haveTmdb.has(String(s.tmdbId))) ||
-        haveShowName.has(nm)) continue;
+        (tid != null && haveTmdb.has(tid)) ||
+        (haveShowName.get(nm) || []).some(id => !id || !tid)) continue;
     const key = s.tmdbId != null ? 'tmdb:' + s.tmdbId : (s.tvdbId != null ? String(s.tvdbId) : 'n:' + s.name);
     userState.customShows.push({ key, tvdbId: s.tvdbId ?? null, tmdbId: s.tmdbId ?? null, name: s.name, poster: s.poster || null, addedAt: now });
     if (s.tvdbId != null) haveTvdb.add(String(s.tvdbId));
-    if (s.tmdbId != null) haveTmdb.add(String(s.tmdbId));
-    haveShowName.add(nm); addedShows++;
+    if (tid != null) haveTmdb.add(tid);
+    addShowName(s.name, tid); addedShows++;
   }
   for (const m of (parsed.movies || [])) {
     const nm = _normName(m.name); if (!nm) continue;
-    if ((m.tmdbId != null && haveMovieTmdb.has(String(m.tmdbId))) || haveMovieName.has(nm)) continue;
-    userState.customMovies.push({ name: m.name, releaseDate: m.releaseDate || '', runtime: m.runtime || 0, status: 'towatch', custom: true, addedAt: now });
-    if (m.tmdbId != null) haveMovieTmdb.add(String(m.tmdbId));
-    haveMovieName.add(nm); addedMovies++;
+    const id = m.tmdbId != null ? String(m.tmdbId) : null;
+    const y = +movieYearOrKey(m) || 0;
+    const base = splitMovieKey(m.name).title;
+    const titre = _normName(base); // clé « Dune (2021) » d'un homonyme chez l'ami
+    if (id && haveMovieTmdb.has(id)) continue;
+    if (haveMovies.some(h => (h.n === nm || h.t === titre) && (!id || !h.id) && !(y && h.y && Math.abs(y - h.y) > 1))) continue;
+    let name = movieNames.has(m.name) ? `${base} (${y || id})` : m.name;
+    if (movieNames.has(name) && id) name = `${base} (${id})`;
+    if (movieNames.has(name)) continue;
+    const cm = { name, releaseDate: m.releaseDate || '', runtime: m.runtime || 0, status: 'towatch', custom: true, addedAt: now };
+    userState.customMovies.push(cm);
+    if (id) setMovieTmdb(name, { id: m.tmdbId }); // garde le lien TMDB : Explorer reconnaît le film, pas de confusion d'homonyme
+    addMovie(cm); addedMovies++;
   }
   scheduleSaveState();
   MODEL = null;
@@ -733,9 +746,10 @@ function reconcileDuplicateMovies() {
   const data = DATA.movies || [], cm = userState.customMovies || [];
   const all = data.concat(cm);
   if (all.length < 2) return 0;
-  const idOf = (name) => { const r = (userState.movieTmdb && userState.movieTmdb[name]) || (tmdbCache.movies && tmdbCache.movies[name]); return r && r.id != null ? String(r.id) : null; };
+  const idOf = (name) => { const r = (userState.movieTmdb && userState.movieTmdb[name]) || (tmdbCache.movies && tmdbCache.movies[name]); return r && r.id != null && String(r.id) !== '' ? String(r.id) : null; };
   const ids = all.map(m => idOf(m.name));
-  const yearOk = (x, y) => { const a = parseInt(movieYear(x), 10), b = parseInt(movieYear(y), 10); return !a || !b || Math.abs(a - b) <= 1; };
+  const yearOk = (x, y) => { const a = parseInt(movieYearOrKey(x), 10), b = parseInt(movieYearOrKey(y), 10); return !a || !b || Math.abs(a - b) <= 1; };
+  const bothYears = (x, y) => !!(parseInt(movieYearOrKey(x), 10) && parseInt(movieYearOrKey(y), 10));
   const parent = all.map((_, i) => i);
   const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
   const union = (i, j) => { const ri = find(i), rj = find(j); if (ri !== rj) parent[Math.max(ri, rj)] = Math.min(ri, rj); };
@@ -743,11 +757,17 @@ function reconcileDuplicateMovies() {
   all.forEach((m, i) => {
     if (ids[i]) { if (byId.has(ids[i])) union(byId.get(ids[i]), i); else byId.set(ids[i], i); }
     const fr = tmdbCache.movies && tmdbCache.movies[m.name] && tmdbCache.movies[m.name].title;
-    for (const n of new Set([m.name, fr].filter(Boolean).map(_normName))) {
+    const full = new Set([m.name, fr].filter(Boolean).map(_normName));
+    for (const n of new Set([...full, _normName(splitMovieKey(m.name).title)])) {
       if (!n) continue;
-      if (!byName.has(n)) { byName.set(n, [i]); continue; }
-      for (const j of byName.get(n)) if ((!ids[i] || !ids[j] || ids[i] === ids[j]) && yearOk(all[j], m)) union(j, i);
-      byName.get(n).push(i);
+      // Titre tiré d'une clé « Titre (2021) » : on ne fusionne que si l'autre exemplaire a aussi une année connue (et proche).
+      const viaKey = !full.has(n);
+      if (!byName.has(n)) { byName.set(n, [{ j: i, viaKey }]); continue; }
+      for (const e of byName.get(n)) {
+        const j = e.j;
+        if ((!ids[i] || !ids[j] || ids[i] === ids[j]) && yearOk(all[j], m) && (!(viaKey || e.viaKey) || bothYears(all[j], m))) union(j, i);
+      }
+      byName.get(n).push({ j: i, viaKey });
     }
   });
   const groups = new Map();
@@ -756,10 +776,15 @@ function reconcileDuplicateMovies() {
   const drop = new Set();
   for (const g of groups.values()) {
     if (g.length < 2) continue;
-    const ki = g[0], d = all[ki], dn = d.name; // premier = historique TV Time s'il y en a un
+    // Un groupe peut réunir plusieurs vrais films (reliés entre eux par un exemplaire ambigu, sans id ni année) :
+    // chaque exemplaire rejoint le premier « gardé » compatible (même id ou id inconnu, années proches), sinon il est gardé à son tour.
+    const keepers = [g[0]]; // premier = historique TV Time s'il y en a un
     for (const i of g.slice(1)) {
+      // D'abord le gardé qui a le même id TMDB, sinon le premier compatible (id inconnu d'un côté, années proches).
+      const ki = (ids[i] && keepers.find(k => ids[k] === ids[i])) ?? keepers.find(k => (ids[i] && ids[k]) ? ids[i] === ids[k] : yearOk(all[k], all[i]));
+      if (ki == null) { keepers.push(i); continue; }
+      const d = all[ki], dn = d.name;
       const c = all[i], cn = c.name;
-      if (ids[i] && ids[ki] && ids[i] !== ids[ki]) continue; // deux films différents (remake…)
       // Champs de l'export TV Time : on garde le plus complet sur le film restant.
       if (ki < data.length && i < data.length) {
         if (c.status === 'watched') d.status = 'watched';
@@ -770,8 +795,9 @@ function reconcileDuplicateMovies() {
       }
       if (ki < data.length) {
         if (!d.runtime && c.runtime) d.runtime = c.runtime;
-        if (!movieYear(d) && movieYear(c) && c.releaseDate) d.releaseDate = c.releaseDate;
       }
+      // Le gardé apprend l'année de l'exemplaire absorbé : un homonyme d'une autre année ne pourra plus le rejoindre.
+      if (!movieYear(d) && movieYear(c) && c.releaseDate) d.releaseDate = c.releaseDate;
       if (cn === dn) { drop.add(i); continue; } // même nom : les réglages perso sont déjà partagés
       if (cn !== dn) {
         if (movieStatus(c) === 'watched') {

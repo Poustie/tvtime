@@ -41,13 +41,10 @@ function buildModel() {
   };
 
   // baseline seen
-  const baselineSeen = new Set();
   for (const r of DATA.seen || []) {
     if (r.showId == null || r.showId === '') continue; // lignes orphelines (série non identifiée) = artefacts, pas de vrais visionnages
     const sh = ensure(r.showId, r.showName);
-    const kk = epKey(sh.key, r.season, r.number);
-    baselineSeen.add(kk);
-    sh.seenKeys.add(kk);
+    sh.seenKeys.add(epKey(sh.key, r.season, r.number));
   }
 
   // Anime & co. : TV Time découpe souvent une série en « saisons »-arcs (chacune
@@ -68,9 +65,6 @@ function buildModel() {
   for (const sh of shows.values()) for (const kk of sh.seenKeys) exportKeys.add(kk);
 
   // apply user removals / additions
-  for (const kk of Object.keys(userState.seenRemove)) baselineSeen.delete(kk);
-  for (const kk of Object.keys(userState.seenAdd)) baselineSeen.add(kk);
-
   // recompute per-show seenKeys with overrides
   for (const sh of shows.values()) {
     for (const kk of Array.from(sh.seenKeys)) if (userState.seenRemove[kk]) sh.seenKeys.delete(kk);
@@ -140,7 +134,7 @@ function buildModel() {
 
   MODEL = {
     shows,
-    seenCount: baselineSeen.size,
+    seenCount: [...shows.values()].reduce((n, sh) => n + sh.seenKeys.size, 0), // = computeSeenCount() (animés réalignés compris)
     baseKeys,
     exportKeys,
     seenDates,

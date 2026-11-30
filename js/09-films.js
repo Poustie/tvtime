@@ -26,6 +26,13 @@ function movieYear(m) {
   // TV Time writes 1970-01-01 or 0001-01-01 when the date is unknown
   return y && +y[0] > 1880 && !d.startsWith('1970-01-01') ? y[0] : '';
 }
+// Clé « Titre (2005) » d'un homonyme ajouté (addCustomMovie, liste d'un ami) : titre sans l'année + cette année.
+function splitMovieKey(name) {
+  const r = /^(.*\S)\s*\((\d{4})\)$/.exec(String(name || '').trim());
+  return r ? { title: r[1], year: r[2] } : { title: String(name || ''), year: '' };
+}
+// Année connue d'un film : sa date de sortie, sinon l'année écrite dans sa clé.
+const movieYearOrKey = (m) => movieYear(m) || splitMovieKey(m && m.name).year;
 // Date used for the "recently added / oldest" library sort.
 function showAddedAt(s) { return s.createdAt || ''; }
 // Date d'ajout : la vraie (films ajoutés dans l'app) ; les films de l'export TV Time n'ont que la date de visionnage.
@@ -254,14 +261,26 @@ async function resolveMovie(name, year, strict, retryNull) {
   const cached = tmdbCache.movies[name];
   // Déjà résolu avec la méthode actuelle OU marqué introuvable -> on garde.
   if ((cached === null && !retryNull) || (cached && 'title' in cached && cached.v === MOVIE_RESOLVER)) return cached;
+  const forced = userState.movieTmdb && userState.movieTmdb[name];
   try {
-    const enc = encodeURIComponent(name);
+    if (forced && forced.id != null) {
+      // Film relié par l'utilisateur (ajout, liste d'un ami, correction) : on complète depuis CE film, jamais par une recherche du nom.
+      const d = await tmdbFetch(`/movie/${forced.id}`);
+      tmdbCache.movies[name] = { id: forced.id, poster: forced.poster || d.poster_path || null, title: d.title || null, ot: d.original_title || null, v: MOVIE_RESOLVER };
+      scheduleSaveCache();
+      return tmdbCache.movies[name];
+    }
+    // Clé « Titre (2005) » d'un homonyme : on cherche « Titre », année 2005.
+    const k = splitMovieKey(name);
+    const q = k.title;
+    if (!year && k.year) year = k.year;
+    const enc = encodeURIComponent(q);
     let results = (await tmdbFetch(`/search/movie?query=${enc}${year ? '&year=' + year : ''}`)).results || [];
-    let hit = pickMovieHit(results, name, year);
-    const exact = (h) => h && [h.title, h.original_title].some(x => _normTitle(x) === _normTitle(name));
+    let hit = pickMovieHit(results, q, year);
+    const exact = (h) => h && [h.title, h.original_title].some(x => _normTitle(x) === _normTitle(q));
     if (year && !exact(hit)) {
       results = results.concat(((await tmdbFetch(`/search/movie?query=${enc}`)).results || []).filter(h => !results.some(r => r.id === h.id)));
-      hit = pickMovieHit(results, name, year);
+      hit = pickMovieHit(results, q, year);
     }
     tmdbCache.movies[name] = hit ? { id: hit.id, poster: hit.poster_path || null, title: hit.title || null, ot: hit.original_title || null, v: MOVIE_RESOLVER } : null;
   } catch (e) { if (strict) throw e; return cached === undefined ? null : cached; }

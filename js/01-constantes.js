@@ -18,6 +18,8 @@ const CHANGELOG = [
   { id: 77, date: '30 novembre 2026', title: 'Films homonymes', items: [
     'Explorer : un film qui porte le même titre qu’un film vu (Godzilla de 1998 et de 2014…) n’est plus marqué « Vu » à tort, et son affiche ouvre la bonne fiche.',
     'Même chose pour les séries homonymes : on peut maintenant les ajouter.',
+    'Ajouter la liste d’un ami : un film du même titre qu’un des vôtres mais d’une autre année (remake) est bien ajouté, et reconnu ensuite.',
+    'Plus de risque de créer deux films avec exactement le même nom en ajoutant un remake.',
   ] },
   { id: 76, date: '25 novembre 2026', title: 'Où avez-vous regardé ?', items: [
     'Sur la fiche d’un film ou d’une série vue : « 📺 Vu sur… » pour noter la plateforme, avec son logo (Netflix, Prime Video…, cinéma, télé, DVD ou autre).',

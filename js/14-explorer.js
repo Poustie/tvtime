@@ -496,8 +496,9 @@ function ownedLookup() {
   for (const m of (DATA.movies || []).concat(userState.customMovies || [])) {
     const rec = (userState.movieTmdb && userState.movieTmdb[m.name]) || (tmdbCache.movies && tmdbCache.movies[m.name]);
     if (rec && rec.id != null) movieByTmdb.set(String(rec.id), m.name);
-    const entry = { key: m.name, tid: rec && rec.id != null ? String(rec.id) : '', year: movieYear(m) };
+    const entry = { key: m.name, tid: rec && rec.id != null ? String(rec.id) : '', year: movieYearOrKey(m) };
     addName(movieByName, m.name, entry);
+    addName(movieByName, splitMovieKey(m.name).title, entry); // « King Kong (2005) » = King Kong de 2005
     if (rec && rec.title) addName(movieByName, rec.title, entry);
   }
   const byName = (map, h, title) => {
