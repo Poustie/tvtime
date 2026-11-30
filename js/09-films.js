@@ -51,6 +51,7 @@ const LIB_SORTERS_SHOW = {
   worst: (a, b) => byScore(showScore(a), showScore(b), false) || displayName(a).localeCompare(displayName(b)),
   // Dernier épisode vu : le plus récent d'abord ; séries sans visionnage à la fin.
   lastseen: (a, b) => byDate(a.lastSeenAt, b.lastSeenAt, false) || displayName(a).localeCompare(displayName(b)),
+  lastseenOld: (a, b) => byDate(a.lastSeenAt, b.lastSeenAt, true) || displayName(a).localeCompare(displayName(b)),
   // Prochaine sortie : date annoncée la plus proche d'abord ; séries sans date à la fin (sans requête : infos déjà en mémoire).
   nextair: (a, b) => byDate(showNextAir(a), showNextAir(b), true) || displayName(a).localeCompare(displayName(b)),
 };

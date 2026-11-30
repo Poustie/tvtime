@@ -40,10 +40,10 @@ function wireExpHits(container, hits, ownedKey) {
     ev.stopPropagation();
     const h = hits[parseInt(b.getAttribute('data-add'), 10)];
     const isTv = h.media_type === 'tv';
-    const k = isTv ? addCustomShow(h) : addCustomMovie(h);
-    const st = ownedState(isTv ? 'tv' : 'movie', k); // le même badge qu'après un rechargement
-    b.closest('.exp-hit').classList.add('owned', st.cls);
-    b.outerHTML = ownedBadgeHtml(st);
+    const card = b.closest('.exp-hit');
+    const paint = (k, btn) => { const st = ownedState(isTv ? 'tv' : 'movie', k); card.className = 'exp-hit owned ' + st.cls; btn.outerHTML = ownedBadgeHtml(st); }; // le même badge qu'après un rechargement
+    const k = isTv ? addCustomShow(h) : addCustomMovie(h, (name) => { const old = card.querySelector('.owned-badge'); if (old) paint(name, old); });
+    paint(k, b);
   });
   container.querySelectorAll('.exp-hit').forEach(card => card.onclick = () => {
     const h = hits[parseInt(card.getAttribute('data-open'), 10)];

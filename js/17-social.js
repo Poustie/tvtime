@@ -726,6 +726,7 @@ async function mergeSharedList(parsed) {
     if (movieNames.has(name) && id) name = `${base} (${id})`;
     if (movieNames.has(name)) continue;
     const cm = { name, releaseDate: m.releaseDate || '', runtime: m.runtime || 0, status: 'towatch', custom: true, addedAt: now };
+    claimMovieKey(name, id); // infos d'un film retiré sous ce nom : gardées si c'est le même film, sinon effacées
     userState.customMovies.push(cm);
     if (id) setMovieTmdb(name, { id: m.tmdbId }); // garde le lien TMDB : Explorer reconnaît le film, pas de confusion d'homonyme
     addMovie(cm); addedMovies++;

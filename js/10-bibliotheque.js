@@ -164,7 +164,7 @@ route('library', async (el) => {
   const libSortNow = () => {
     const s = libFilter.sort, isMovie = libFilter.kind === 'movie';
     if (hideScoreSort() && (s === 'best' || s === 'worst')) return 'az';
-    if (isMovie && (s === 'lastseen' || s === 'nextair')) return 'az'; // tris réservés aux séries
+    if (isMovie && (s === 'lastseen' || s === 'lastseenOld' || s === 'nextair')) return 'az'; // tris réservés aux séries
     return s;
   };
   function drawSort() {
@@ -313,10 +313,10 @@ function openActionSheet(title, items) {
 }
 
 // ---- Tri et genres : un bouton ouvre une fenêtre du bas (même style que « ⋯ Plus »), plus de pastilles qui défilent sur le côté ----
-const SORT_LABELS = { az: 'A → Z', za: 'Z → A', recent: 'Ajout récent', old: 'Ajout ancien', best: 'Mieux notés d’abord', worst: 'Moins bien notés d’abord', lastseen: 'Dernier épisode vu', nextair: 'Prochaine sortie' };
+const SORT_LABELS = { az: 'A → Z', za: 'Z → A', recent: 'Ajout récent', old: 'Ajout ancien', best: 'Mieux notés d’abord', worst: 'Moins bien notés d’abord', lastseen: 'Vu récemment d’abord', lastseenOld: 'Vu il y a longtemps d’abord', nextair: 'Prochaine sortie' };
 // Tris proposés : « Réaction » masqué pour les films « À voir » (hideScore), tris propres aux séries seulement pour les séries.
 function sortOptionList(hideScore, withShowSorts) {
-  const keys = ['az', 'za', 'recent', 'old'].concat(hideScore ? [] : ['best', 'worst'], withShowSorts ? ['lastseen', 'nextair'] : []);
+  const keys = ['az', 'za', 'recent', 'old'].concat(hideScore ? [] : ['best', 'worst'], withShowSorts ? ['lastseen', 'lastseenOld', 'nextair'] : []);
   return keys.map(k => [k, SORT_LABELS[k]]);
 }
 const sortBtnHtml = (id, cur) => `<button type="button" class="pick-btn" id="${id}">${icon('sort')} Trier : ${esc(SORT_LABELS[cur] || SORT_LABELS.az)} <span class="pick-arrow">▾</span></button>`;
@@ -429,7 +429,7 @@ function movieActionItems(m, page) {
     run: () => { toggleFavMovie(m); toast(isFavMovie(m) ? 'Ajouté aux favoris' : 'Retiré des favoris'); render(); } });
   items.push({ icon: '📃', label: 'Ajouter à une liste', run: () => openAddToListModal('movie', m) });
   items.push({ icon: '🔍', label: 'Chercher une affiche', run: () => openPosterSearch('movie', { name: m.name }) });
-  if (isCustomMovie(m)) items.push({ icon: '🗑', label: 'Retirer de ma bibliothèque', danger: true, run: async () => { if (!await askModal(`<h2>Retirer ce film ?</h2><p><strong>${esc(movieDisplayName(m))}</strong> sera retiré de votre bibliothèque (film ajouté à la main).</p>`, 'Annuler', 'Retirer')) return; removeCustomMovie(m.name); toast('Film retiré'); if (location.hash.startsWith('#/movie/')) location.hash = '#/movies'; render(); } });
+  if (isCustomMovie(m)) items.push({ icon: '🗑', label: 'Retirer de ma bibliothèque', danger: true, run: async () => { if (!await askModal(`<h2>Retirer ce film ?</h2><p><strong>${esc(movieDisplayName(m))}${movieYearOrKey(m) && !/\(\d{4}\)$/.test(movieDisplayName(m)) ? ' (' + movieYearOrKey(m) + ')' : ''}</strong> sera retiré de votre bibliothèque (film ajouté à la main).${keptMovieInfo(m.name) ? ' Ses infos (vu, avis…) sont gardées : vous les retrouverez en le ré-ajoutant.' : ''}</p>`, 'Annuler', 'Retirer')) return; removeCustomMovie(m.name); _pfOffer = null; toast('Film retiré'); if (location.hash.startsWith('#/movie/')) location.hash = '#/movies'; render(); } });
   return items;
 }
 function openMovieActions(m, page) { openActionSheet(movieDisplayName(m), movieActionItems(m, page)); }

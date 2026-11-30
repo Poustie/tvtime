@@ -286,7 +286,7 @@ function removeCustomShow(key) {
   if (i >= 0) { userState.customShows.splice(i, 1); scheduleSaveState(); }
 }
 // Returns the name of the movie in the library (the existing one if it was already there).
-function addCustomMovie(hit) {
+function addCustomMovie(hit, onReset) {
   if (!userState.customMovies) userState.customMovies = [];
   let name = hit.title || hit.name || '';
   const all = (DATA.movies || []).concat(userState.customMovies);
@@ -312,16 +312,53 @@ function addCustomMovie(hit) {
     if (taken(name)) name = `${base} (${hit.id})`;
     for (let i = 2; taken(name); i++) name = `${base} (${hit.id}-${i})`;
   }
+  const kept = claimMovieKey(name, hit.id);
   userState.customMovies.push({ name, releaseDate: hit.release_date || '', runtime: null, status: 'towatch', custom: true, addedAt: new Date().toISOString() });
   setMovieTmdb(name, hit); // stores poster + id
   scheduleSaveState();
-  toast('Film ajouté à « À voir »');
+  if (kept) {
+    toastActions(`Retrouvé : ${kept.txt}`, [{ label: 'Repartir de zéro', run: () => {
+      forgetMovieData(name); MODEL = null; scheduleSaveState();
+      toast('Film remis à zéro');
+      if (onReset) onReset(name); else if (/^#\/movies?\b/.test(location.hash)) render();
+    } }], 7000);
+  } else toast('Film ajouté à « À voir »');
   return name;
+}
+// Infos personnelles d'un film rangées sous son NOM (clé). On les garde quand on retire un film ajouté (fausse manip :
+// on les retrouve en le ré-ajoutant) ; claimMovieKey décide au ré-ajout : même film (même id TMDB) → reprises, autre film → effacées.
+const MOVIE_NAME_MAPS = ['movieStatus', 'movieWatchedAt', 'movieRewatch', 'movieRewatchDates', 'movieRatings', 'movieEmotions', 'favMovies', 'movieProgress', 'moviePlatform'];
+function keptMovieInfo(name) {
+  const m = { name, status: 'towatch' };
+  const bits = [];
+  if (movieStatus(m) === 'watched') { const at = movieWatchedOf(m); bits.push(at ? 'vu le ' + fmtFull(at) : 'vu'); }
+  const sc = movieScore(m); if (sc) bits.push(`avis ${sc}/5`);
+  if (movieRewatchOf(m)) bits.push(`revu ${movieRewatchOf(m)} fois`);
+  if (isFavMovie(m)) bits.push('favori');
+  if (moviePlatformOf(name)) bits.push('plateforme');
+  if (movieProgressOf(m)) bits.push('reprise');
+  if (userState.reviews && userState.reviews['m:' + name]) bits.push('commentaire');
+  if ((userState.userLists || []).some(l => (l.movies || []).includes(name))) bits.push('dans une liste');
+  return bits.length ? { txt: bits.join(', ') } : null;
+}
+function forgetMovieData(name) {
+  for (const k of MOVIE_NAME_MAPS) if (userState[k]) delete userState[k][name];
+  if (userState.reviews) delete userState.reviews['m:' + name];
+  for (const l of userState.userLists || []) if (l.movies && l.movies.includes(name)) l.movies = l.movies.filter(x => x !== name);
+}
+// À appeler AVANT d'ajouter un film sous la clé `name` (libre). Renvoie les infos reprises, ou null.
+function claimMovieKey(name, tmdbId) {
+  const rec = (userState.movieTmdb && userState.movieTmdb[name]) || (tmdbCache.movies && tmdbCache.movies[name]);
+  const oldId = rec && rec.id != null && rec.id !== '' ? String(rec.id) : null;
+  const info = keptMovieInfo(name);
+  if (!info) { forgetMovieData(name); return null; }
+  if (oldId && tmdbId != null && tmdbId !== '' && oldId !== String(tmdbId)) { forgetMovieData(name); return null; } // un autre film reprend ce nom
+  return info;
 }
 function removeCustomMovie(name) {
   if (!userState.customMovies) return;
   const i = userState.customMovies.findIndex(m => m.name === name);
-  if (i >= 0) { userState.customMovies.splice(i, 1); scheduleSaveState(); }
+  if (i >= 0) { userState.customMovies.splice(i, 1); scheduleSaveState(); } // infos gardées sous le nom : voir claimMovieKey
 }
 // A movie is "mine" (deletable) if it lives in my custom list, whatever its flags.
 function isCustomMovie(m) { return !!(m && (m.custom || (userState.customMovies || []).some(c => c.name === m.name))); }

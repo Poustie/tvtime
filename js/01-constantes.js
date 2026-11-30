@@ -15,6 +15,11 @@ const MOVIE_DEFAULT_RUNTIME = 115; // durée moyenne d'un film (min) quand incon
 
 // Notes de version (les plus récentes en premier), affichées dans #/changelog.
 const CHANGELOG = [
+  { id: 78, date: '30 novembre 2026', title: 'Trier vos séries, retrouver un film retiré', items: [
+    'Page Séries : nouveau bouton « Trier » pour toutes les catégories (vu récemment, vu il y a longtemps, A → Z, ajout, mieux notées, prochaine sortie). Par défaut : vu récemment d’abord, partout.',
+    'Un film retiré par erreur garde ses infos (vu, avis, plateforme…) : en le ré-ajoutant, vous les retrouvez, avec un bouton « Repartir de zéro » si c’était un essai.',
+    'Un autre film ajouté sous le même nom ne reprend jamais les infos de l’ancien.',
+  ] },
   { id: 77, date: '30 novembre 2026', title: 'Films homonymes', items: [
     'Explorer : un film qui porte le même titre qu’un film vu (Godzilla de 1998 et de 2014…) n’est plus marqué « Vu » à tort, et son affiche ouvre la bonne fiche.',
     'Même chose pour les séries homonymes : on peut maintenant les ajouter.',

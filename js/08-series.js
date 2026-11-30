@@ -49,6 +49,9 @@ route('home', async (el) => {
 });
 
 // Categorised "À voir" view of the Séries page (En cours / Pas vu / Pas commencée / Terminée).
+// Tri commun à toutes les catégories (userState.prefs.seriesSort) ; les séries sans visionnage retombent sur A → Z.
+const SERIES_SORT_KEYS = ['lastseen', 'lastseenOld', 'az', 'za', 'recent', 'old', 'best', 'nextair'];
+function seriesSortKey() { const k = userState.prefs && userState.prefs.seriesSort; return SERIES_SORT_KEYS.includes(k) ? k : 'lastseen'; }
 // Catégorie d'une série sur la page Séries (« En cours », « Pas vu depuis longtemps », « Pas commencée »,
 // « Terminée ») ; null = arrêtée ou non suivie. Aussi utilisée pour les séries en cours du profil en ligne.
 function seriesCategory(s) {
@@ -87,11 +90,10 @@ async function renderSeriesAvoir(el, shows) {
   const watching = [], stale = [], notStarted = [], finished = [], archived = [];
   const lists = { watching, stale, notStarted, finished };
   for (const s of shows) { if (s.archived) { archived.push(s); continue; } const c = seriesCategory(s); if (c) lists[c].push(s); } // arrêtées : section à part, jamais en double
-  watching.sort((a, b) => (b.lastSeenAt || '').localeCompare(a.lastSeenAt || ''));
-  stale.sort((a, b) => (a.lastSeenAt || '').localeCompare(b.lastSeenAt || ''));
-  notStarted.sort((a, b) => displayName(a).localeCompare(displayName(b)));
-  finished.sort((a, b) => (b.lastSeenAt || '').localeCompare(a.lastSeenAt || ''));
-  archived.sort((a, b) => (b.lastSeenAt || '').localeCompare(a.lastSeenAt || ''));
+  // Un seul tri, choisi par l'utilisateur, pour toutes les catégories (défaut : dernier épisode vu, le plus récent d'abord).
+  const sortKey = seriesSortKey();
+  const sorter = LIB_SORTERS_SHOW[sortKey] || LIB_SORTERS_SHOW.lastseen;
+  for (const l of [watching, stale, notStarted, finished, archived]) l.sort(sorter);
 
   // Section definitions, rendered in the user-chosen order.
   const defs = {
@@ -120,7 +122,12 @@ async function renderSeriesAvoir(el, shows) {
   };
 
   const shown = homeEditOrder ? order : order.filter(sec => !isHomeSectionHidden(sec));
-  el.innerHTML = shown.map((secId, i) => sectionHtml(secId, i, shown.length)).join('');
+  el.innerHTML = `<div class="pick-bar" id="seriesSortBar">${sortBtnHtml('seriesSortBtn', sortKey)}</div>`
+    + shown.map((secId, i) => sectionHtml(secId, i, shown.length)).join('');
+  el.querySelector('#seriesSortBtn').onclick = () => openSortSheet(SERIES_SORT_KEYS.map(k => [k, SORT_LABELS[k]]), sortKey, (k) => {
+    if (!userState.prefs) userState.prefs = {};
+    userState.prefs.seriesSort = k; scheduleSaveState(); render();
+  });
 
   el.querySelectorAll('.sec-info').forEach(b => b.onclick = () => {
     const sec = b.closest('.home-section')?.dataset.sec;
