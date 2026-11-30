@@ -15,6 +15,10 @@ const MOVIE_DEFAULT_RUNTIME = 115; // durée moyenne d'un film (min) quand incon
 
 // Notes de version (les plus récentes en premier), affichées dans #/changelog.
 const CHANGELOG = [
+  { id: 77, date: '30 novembre 2026', title: 'Films homonymes', items: [
+    'Explorer : un film qui porte le même titre qu’un film vu (Godzilla de 1998 et de 2014…) n’est plus marqué « Vu » à tort, et son affiche ouvre la bonne fiche.',
+    'Même chose pour les séries homonymes : on peut maintenant les ajouter.',
+  ] },
   { id: 76, date: '25 novembre 2026', title: 'Où avez-vous regardé ?', items: [
     'Sur la fiche d’un film ou d’une série vue : « 📺 Vu sur… » pour noter la plateforme, avec son logo (Netflix, Prime Video…, cinéma, télé, DVD ou autre).',
     'Un épisode vu ailleurs ? Changez sa plateforme depuis sa fiche : une petite étiquette l’indique dans la liste des épisodes.',

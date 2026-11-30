@@ -480,24 +480,35 @@ route('preview', async (el, rest) => {
 });
 
 // Returns (tmdbHit) -> key of the matching show/movie already in the library, or null.
+// Le même titre ne suffit pas : une œuvre déjà reliée à un AUTRE id TMDB, ou d'une autre année,
+// est un homonyme (Godzilla 1998 ≠ Godzilla 2014).
 function ownedLookup() {
   buildModel();
   const norm = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  const addName = (map, name, entry) => { const k = norm(name); if (!k) return; const l = map.get(k) || []; if (!l.includes(entry)) l.push(entry); map.set(k, l); };
   const showByTmdb = new Map(), showByName = new Map();
   for (const s of MODEL.shows.values()) {
     const tid = s.forcedTmdb || (s.tvdbId != null ? tmdbCache.map[s.tvdbId] : null);
     if (tid != null) showByTmdb.set(String(tid), s.key);
-    showByName.set(norm(displayName(s)), s.key);
+    addName(showByName, displayName(s), { key: s.key, tid: tid != null ? String(tid) : '', year: '' });
   }
   const movieByTmdb = new Map(), movieByName = new Map();
   for (const m of (DATA.movies || []).concat(userState.customMovies || [])) {
     const rec = (userState.movieTmdb && userState.movieTmdb[m.name]) || (tmdbCache.movies && tmdbCache.movies[m.name]);
     if (rec && rec.id != null) movieByTmdb.set(String(rec.id), m.name);
-    movieByName.set(norm(m.name), m.name);
-    if (rec && rec.title && !movieByName.has(norm(rec.title))) movieByName.set(norm(rec.title), m.name);
+    const entry = { key: m.name, tid: rec && rec.id != null ? String(rec.id) : '', year: movieYear(m) };
+    addName(movieByName, m.name, entry);
+    if (rec && rec.title) addName(movieByName, rec.title, entry);
   }
+  const byName = (map, h, title) => {
+    const hid = h.id != null && h.id !== '' ? String(h.id) : '';
+    const hy = /^\d{4}/.exec(h.release_date || h.first_air_date || '');
+    const ok = (c) => (!c.tid || !hid || c.tid === hid) && (!c.year || !hy || Math.abs(+c.year - +hy[0]) <= 1);
+    const c = (map.get(norm(title)) || []).find(ok);
+    return c ? c.key : null;
+  };
   return (h) => h.media_type === 'tv'
-    ? (showByTmdb.get(String(h.id)) || showByName.get(norm(h.name || h.title || '')) || null)
-    : (movieByTmdb.get(String(h.id)) || movieByName.get(norm(h.title || h.name || '')) || null);
+    ? (showByTmdb.get(String(h.id)) || byName(showByName, h, h.name || h.title || ''))
+    : (movieByTmdb.get(String(h.id)) || byName(movieByName, h, h.title || h.name || ''));
 }
 
