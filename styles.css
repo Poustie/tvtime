@@ -144,7 +144,7 @@ main {
 /* Affiche arrondie aux 4 coins ; le cadre (survol, vu, à voir) est une bordure qui suit l'arrondi. */
 .exp-hit .ps-poster { border-radius: 10px; overflow: hidden; }
 .exp-hit .ps-poster::after { content: ''; position: absolute; inset: 0; border-radius: inherit; border: 2px solid transparent; pointer-events: none; z-index: 2; }
-.exp-hit:hover .ps-poster::after { border-color: var(--accent); }
+@media (hover: hover) { .exp-hit:hover .ps-poster::after { border-color: var(--accent); } } /* au doigt : pas de liseré resté « survolé » */
 .exp-add {
   position: absolute; bottom: 6px; right: 6px; width: 30px; height: 30px; border-radius: 50%;
   border: none; background: rgba(0,0,0,.72); color: #fff; font-size: calc(18px * var(--fs, 1)); line-height: 1; cursor: pointer;
@@ -1105,3 +1105,10 @@ html.light .pf-row .sb-track > i.e, html.light .pf-legend .sb-key.e { background
 .toast .toast-undo { min-height: 44px; margin: -11px 0; padding: 4px 6px; white-space: nowrap; }
 .toast.toast-multi { width: max-content; max-width: calc(100vw - 24px); gap: 8px; }
 .toast.toast-multi > span { flex: 1; min-width: 0; }
+
+/* v156 : au toucher, jamais le rectangle / liseré du navigateur (il ne suit pas l'arrondi des boutons) ;
+   le retour visuel est l'enfoncement des boutons (labo-a.css) ; affiches : pas de sélection ni de menu d'image à l'appui long. */
+html { -webkit-tap-highlight-color: transparent; }
+:focus:not(:focus-visible) { outline: none; }
+.exp-hit, .exp-hit *, .ps-poster, .ps-poster img, .movie-card, .movie-card img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
+.pick-btn:active, .toast-undo:active, .ord-btn:active { transform: scale(.96); }

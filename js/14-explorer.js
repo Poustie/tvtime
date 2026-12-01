@@ -28,22 +28,31 @@ function expHitsHtml(hits, ownedKey) {
     const im = h.poster_path ? `<img loading="lazy" src="${IMG(h.poster_path, 'w185')}" alt="">` : `<div class="fallback-title">${esc(name)}</div>`;
     const ok = ownedKey(h), owned = !!ok;
     const st = owned ? ownedState(h.media_type === 'tv' ? 'tv' : 'movie', ok) : null;
-    return `<div class="exp-hit${owned ? ' owned ' + st.cls : ''}" data-open="${i}">
+    return `<div class="exp-hit${owned ? ' owned ' + st.cls : ''}" data-open="${i}" data-w="${h.media_type === 'tv' ? 'tv' : 'movie'}:${esc(String(h.id))}">
       <div class="ps-poster">${im}<span class="badge-tag">${badge}</span>${ratingBadgeHtml(h.vote_average)}
         ${owned ? ownedBadgeHtml(st) : `<button class="exp-add" data-add="${i}" title="Ajouter à ma bibliothèque" aria-label="Ajouter à ma bibliothèque">${icon('plus')}</button>`}</div>
       <div class="ps-name">${esc(name)}${h.sub ? ` <span>· ${esc(h.sub)}</span>` : (date ? ` <span>(${date})</span>` : '')}</div>
     </div>`;
   }).join('');
 }
+// Une œuvre ajoutée (ou remise à zéro) : toutes ses affiches de la page prennent le même badge qu'après un rechargement,
+// dans toutes les rangées (Tendances, Pour vous, similaires…), pas seulement celle qu'on a touchée.
+function paintOwnedEverywhere(h, key) {
+  const kind = h.media_type === 'tv' ? 'tv' : 'movie';
+  const st = ownedState(kind, key);
+  document.querySelectorAll(`.exp-hit[data-w="${kind}:${String(h.id).replace(/["\\]/g, '')}"]`).forEach(card => {
+    card.className = 'exp-hit owned ' + st.cls;
+    const old = card.querySelector('.exp-add, .owned-badge');
+    if (old) old.outerHTML = ownedBadgeHtml(st);
+  });
+}
 function wireExpHits(container, hits, ownedKey) {
   container.querySelectorAll('.exp-add').forEach(b => b.onclick = (ev) => {
     ev.stopPropagation();
     const h = hits[parseInt(b.getAttribute('data-add'), 10)];
     const isTv = h.media_type === 'tv';
-    const card = b.closest('.exp-hit');
-    const paint = (k, btn) => { const st = ownedState(isTv ? 'tv' : 'movie', k); card.className = 'exp-hit owned ' + st.cls; btn.outerHTML = ownedBadgeHtml(st); }; // le même badge qu'après un rechargement
-    const k = isTv ? addCustomShow(h) : addCustomMovie(h, (name) => { const old = card.querySelector('.owned-badge'); if (old) paint(name, old); });
-    paint(k, b);
+    const k = isTv ? addCustomShow(h) : addCustomMovie(h, (name) => paintOwnedEverywhere(h, name));
+    paintOwnedEverywhere(h, k);
   });
   container.querySelectorAll('.exp-hit').forEach(card => card.onclick = () => {
     const h = hits[parseInt(card.getAttribute('data-open'), 10)];
@@ -301,7 +310,9 @@ route('explore', async (el) => {
     <div id="expResults" class="explore-results"></div>`
       : needKeyHtml("L'exploration a besoin d'une clé TMDB pour rechercher des séries et des films.")}`;
   if (!hasKey()) return;
-  const ownedKey = ownedLookup();
+  // Recalculé dès que les données changent (_dataVer) : un ajout depuis la recherche se voit aussi dans les rangées réaffichées.
+  let ownCache = null, ownVer = -1;
+  const ownedKey = (h) => { if (!ownCache || ownVer !== _dataVer) { ownCache = ownedLookup(); ownVer = _dataVer; } return ownCache(h); };
   const input = el.querySelector('#expQ');
   const results = el.querySelector('#expResults');
   input.value = exploreQuery;

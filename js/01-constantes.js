@@ -15,6 +15,11 @@ const MOVIE_DEFAULT_RUNTIME = 115; // durée moyenne d'un film (min) quand incon
 
 // Notes de version (les plus récentes en premier), affichées dans #/changelog.
 const CHANGELOG = [
+  { id: 79, date: '1er décembre 2026', title: 'Petites finitions', items: [
+    'Explorer : un titre ajouté avec ＋ est marqué tout de suite dans toutes les rangées où il apparaît, pas seulement celle touchée.',
+    'Plus de liseré bleu en appuyant longuement sur une affiche.',
+    'Les boutons arrondis gardent leur forme quand on les touche (plus de rectangle).',
+  ] },
   { id: 78, date: '30 novembre 2026', title: 'Trier vos séries, retrouver un film retiré', items: [
     'Page Séries : nouveau bouton « Trier » pour toutes les catégories (vu récemment, vu il y a longtemps, A → Z, ajout, mieux notées, prochaine sortie). Par défaut : vu récemment d’abord, partout.',
     'Un film retiré par erreur garde ses infos (vu, avis, plateforme…) : en le ré-ajoutant, vous les retrouvez, avec un bouton « Repartir de zéro » si c’était un essai.',
