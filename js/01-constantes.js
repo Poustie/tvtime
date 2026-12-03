@@ -15,6 +15,11 @@ const MOVIE_DEFAULT_RUNTIME = 115; // durée moyenne d'un film (min) quand incon
 
 // Notes de version (les plus récentes en premier), affichées dans #/changelog.
 const CHANGELOG = [
+  { id: 81, date: '3 décembre 2026', title: 'Ajouter un ami, plus simple', items: [
+    'Onglet Amis : touchez « ＋ Ajouter » à côté de vos amis. Une seule fenêtre : cherchez un pseudo, la liste des profils visibles se filtre, et « Ajouter » envoie la demande.',
+    'Pseudo absent de la liste ? « Envoyer une demande » directement depuis la même fenêtre.',
+    'Vos amis n’apparaissent plus qu’une fois, en haut de la page.',
+  ] },
   { id: 80, date: '3 décembre 2026', title: 'Personnes à ajouter', items: [
     'Onglet Amis : nouveau bloc « Personnes à ajouter » avec les profils visibles. Un bouton « Ajouter » envoie la demande ; l’autre personne l’accepte ou la refuse, comme avant.',
     'Une personne qui a refusé votre demande ne vous est plus proposée (son pseudo reste utilisable dans « Ajouter un ami »).',

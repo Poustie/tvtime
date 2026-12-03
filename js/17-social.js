@@ -320,7 +320,7 @@ async function fillAccountProfile(box) {
       <input type="file" id="frAvatar" accept="image/*" hidden>`
     + `
       <label class="check-row" style="display:flex;gap:10px;margin-top:12px;cursor:pointer"><input type="checkbox" id="frPublic" ${pub ? 'checked' : ''}>      <span>Rendre mon profil visible</span></label>
-            <p class="hint" style="color:var(--muted);margin:6px 0 0 26px">Votre pseudo et votre photo apparaissent dans « Personnes à ajouter » (onglet Amis) et on peut vous trouver par votre pseudo. Vous acceptez ou refusez chaque demande ; vos séries et votre activité ne sont visibles que par vos amis.</p>
+            <p class="hint" style="color:var(--muted);margin:6px 0 0 26px">Votre pseudo et votre photo apparaissent dans la liste « Ajouter un ami » des autres (onglet Amis) et on peut vous trouver par votre pseudo. Vous acceptez ou refusez chaque demande ; vos séries et votre activité ne sont visibles que par vos amis.</p>
       ${pub ? `<div style="margin-left:26px">
         <label class="check-row"><input type="checkbox" data-share="watching" ${shareOpt('watching') ? 'checked' : ''}> Mes séries en cours</label>
         <label class="check-row"><input type="checkbox" data-share="recent" ${shareOpt('recent') ? 'checked' : ''}> Mon activité récente</label>
@@ -556,31 +556,16 @@ route('friends', async (el) => {
   const feed = [];
   for (const f of friends) for (const g of ((f.snapshot && f.snapshot.recent) || [])) feed.push({ f, g });
   feed.sort((a, b) => String(b.g.at).localeCompare(String(a.g.at)));
-  const lastOf = (f) => { const g = f.snapshot && f.snapshot.recent && f.snapshot.recent[0]; return g ? `${activityText(g)} · ${fmtAgo(g.at)}` : (f.snapshot ? 'Rien de partagé pour l\'instant' : 'Profil pas encore publié'); };
   const person = (f, actions, sub) => `<div class="friend-row">${avatarHtml(f.avatar, f.pseudo)}<span style="flex:1"><b>${esc(f.pseudo)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${actions}</div>`;
   el.innerHTML = `${head}
-    ${sbProfile.is_public ? '' : `<div class="panel"><p class="hint" style="color:var(--muted);margin:0">🔒 Votre profil est invisible : vous n’apparaissez pas dans « Personnes à ajouter » et personne ne peut vous trouver par votre pseudo. <a href="#/profile" id="frMakePublic" style="color:var(--accent-ink, var(--accent));text-decoration:underline">Rendre mon profil visible</a></p></div>`}
+    ${sbProfile.is_public ? '' : `<div class="panel"><p class="hint" style="color:var(--muted);margin:0">🔒 Votre profil est invisible : vous n’apparaissez pas dans la liste « Ajouter un ami » des autres et personne ne peut vous trouver par votre pseudo. <a href="#/profile" id="frMakePublic" style="color:var(--accent-ink, var(--accent));text-decoration:underline">Rendre mon profil visible</a></p></div>`}
     ${incoming.length ? `<div class="panel fr-requests"><h3>${icon('mail')} Demandes d'ami <span style="color:var(--muted);font-weight:400">· ${incoming.length}</span></h3>
       ${incoming.map(f => person(f, `<button class="btn sm primary" data-accept="${esc(f.id)}">Accepter</button><button class="btn sm ghost" data-refuse="${esc(f.id)}">Refuser</button>`, 'veut être votre ami(e)')).join('')}</div>` : ''}
-    ${friends.length ? `<div class="fr-stories">${friends.map(f => `<a class="fr-story" href="#/friend/${esc(f.id)}">${avatarHtml(f.avatar, f.pseudo)}<span>${esc(f.pseudo)}</span></a>`).join('')}<button type="button" class="fr-story fr-story-add" id="frStoryAdd"><span class="avatar">＋</span><span>Ajouter</span></button></div>` : ''}
+    <div class="fr-stories">${friends.map(f => `<a class="fr-story" href="#/friend/${esc(f.id)}">${avatarHtml(f.avatar, f.pseudo)}<span>${esc(f.pseudo)}</span></a>`).join('')}<button type="button" class="fr-story fr-story-add" id="frStoryAdd"><span class="avatar">＋</span><span>Ajouter</span></button></div>
     <section class="fd-sec"><h2 class="fd-h">Dernières notations</h2>
-      ${revs.length ? '<div class="fd-list" id="fdList"></div>' : `<div class="fd-empty"><div class="big">${emojiIcon('💬')}</div><p>${friends.length ? 'Aucune notation pour l’instant. Les avis écrits par vos amis sur un épisode ou un film apparaîtront ici.' : 'Ajoutez des amis pour voir ici ce qu’ils pensent des séries et des films.'}</p><button type="button" class="btn primary" id="frEmptyAdd">Ajouter un ami</button></div>`}
+      ${revs.length ? '<div class="fd-list" id="fdList"></div>' : `<div class="fd-empty"><div class="big">${emojiIcon('💬')}</div><p>${friends.length ? 'Aucune notation pour l’instant. Les avis écrits par vos amis sur un épisode ou un film apparaîtront ici.' : 'Ajoutez des amis pour voir ici ce qu’ils pensent des séries et des films.'}</p>${friends.length ? '' : '<button type="button" class="btn primary" id="frEmptyAdd">Ajouter un ami</button>'}</div>`}
     </section>
     ${recoSectionHtml(recs, friends)}
-    <div class="panel" id="frAddPanel"><h3>Ajouter un ami</h3>
-      <div class="row" style="display:flex;gap:10px"><input class="input" id="frAdd" placeholder="Son pseudo" autocapitalize="off" autocomplete="off" style="flex:1"><button class="btn primary" id="frAddBtn">Envoyer</button></div>
-      <span id="frAddStatus" class="sub"></span>
-    </div>
-    ${pub ? `<div class="panel" id="frPeople"><h3>${icon('users')} Personnes à ajouter <span style="color:var(--muted);font-weight:400">· ${people.length}</span></h3>
-      ${people.length > 6 ? '<input class="input" id="frPeopleQ" placeholder="Filtrer par pseudo" autocapitalize="off" autocomplete="off" style="margin:4px 0 6px">' : ''}
-      <div id="frPeopleList"></div>
-      <button class="btn sm ghost" id="frPeopleMore" hidden>Voir plus</button>
-      ${people.length ? '' : '<p class="hint" style="color:var(--muted)">Personne d’autre pour l’instant : les profils rendus visibles dans Mon compte apparaîtront ici.</p>'}
-    </div>` : ''}
-    <div class="panel"><h3>Mes amis <span style="color:var(--muted);font-weight:400">· ${friends.length}</span></h3>
-      ${friends.length ? friends.map(f => `<a class="friend-row" href="#/friend/${esc(f.id)}">${avatarHtml(f.avatar, f.pseudo)}<span><b>${esc(f.pseudo)}</b><small>${esc(lastOf(f))}</small></span></a>`).join('')
-        : '<p class="hint" style="color:var(--muted)">Personne pour l\'instant. Envoyez une demande avec le pseudo d\'un ami : vous serez amis quand il l\'aura acceptée.</p>'}
-    </div>
     ${outgoing.length ? `<div class="panel"><h3>${icon('clock')} Demandes envoyées</h3>
       ${outgoing.map(f => person(f, `<button class="btn sm ghost" data-cancel="${esc(f.id)}">Annuler</button>`, 'en attente de réponse')).join('')}</div>` : ''}
     ${feed.length ? `<div class="panel"><h3>Activité des amis</h3>${feed.slice(0, 20).map(x => `<div class="feed-line"><b>${esc(x.f.pseudo)}</b> ${esc(activityText(x.g))} <span class="sub">· ${esc(fmtAgo(x.g.at))}</span></div>`).join('')}</div>` : ''}`;
@@ -590,43 +575,62 @@ route('friends', async (el) => {
     catch (e) { toast('Échec : ' + (e.message || '')); btn.disabled = false; }
     sbBusy = false;
   });
-  const goAdd = () => { const p = el.querySelector('#frAddPanel'); if (p) p.scrollIntoView({ behavior: 'smooth', block: 'center' }); const i = el.querySelector('#frAdd'); if (i) setTimeout(() => i.focus({ preventScroll: true }), 350); };
-  ['#frStoryAdd', '#frEmptyAdd'].forEach(q => { const b = el.querySelector(q); if (b) b.onclick = goAdd; });
+  ['#frStoryAdd', '#frEmptyAdd'].forEach(q => { const b = el.querySelector(q); if (b) b.onclick = () => openAddFriendSheet(pub ? people : null); });
   const mp = el.querySelector('#frMakePublic'); if (mp) mp.onclick = () => { _acctEditOpen = true; }; // Mon compte s'ouvre sur la case
   const fdBox = el.querySelector('#fdList'); if (fdBox) paintFeed(fdBox, revs);
   wireRecoSection(el, recs, friends);
   act('[data-accept]', async (b) => { await sbAcceptFriend(b.dataset.accept); toast('Vous êtes maintenant amis'); });
   act('[data-refuse]', async (b) => { await sbRemoveFriend(b.dataset.refuse); friendHide(b.dataset.refuse); toast('Demande refusée'); });
   act('[data-cancel]', async (b) => { await sbRemoveFriend(b.dataset.cancel); if (userState.friendAsked) { delete userState.friendAsked[b.dataset.cancel]; scheduleSaveState(); } toast('Demande annulée'); });
-  // Personnes à ajouter : 30 par 30, filtre par pseudo (sans nouvelle requête).
-  const plist = el.querySelector('#frPeopleList');
-  if (plist) {
-    let shown = 30;
-    const q = el.querySelector('#frPeopleQ'), more = el.querySelector('#frPeopleMore');
-    const drawPeople = () => {
-      const t = q ? q.value.trim().toLowerCase() : '';
-      const list = t ? people.filter(p => p.pseudo.toLowerCase().includes(t)) : people;
-      plist.innerHTML = list.slice(0, shown).map(p => person(Object.assign({}, p, { avatar: _avatarCache.get(p.id) }), `<button class="btn sm" data-padd="${esc(p.id)}">${icon('plus')} Ajouter</button>`, '')).join('')
-        + (t && !list.length ? '<p class="hint" style="color:var(--muted)">Aucun pseudo ne correspond. Essayez son pseudo exact dans « Ajouter un ami ».</p>' : '');
-      more.hidden = list.length <= shown;
-      act('#frPeopleList [data-padd]', async (b) => {
-        const p = people.find(x => x.id === b.dataset.padd);
-        const r = await sbAskFriend(p);
-        toast(r.accepted ? 'Vous êtes maintenant amis avec ' + r.pseudo : 'Demande envoyée à ' + r.pseudo);
-      });
-      sbLoadAvatars(list.slice(0, shown).map(p => p.id)).then(n => { if (n && plist.isConnected) drawPeople(); }).catch(() => {});
-    };
-    if (q) q.oninput = () => { shown = 30; drawPeople(); };
-    more.onclick = () => { shown += 30; drawPeople(); };
-    drawPeople();
-  }
-  el.querySelector('#frAddBtn').onclick = async (ev) => {
-    const b = ev.currentTarget, add = el.querySelector('#frAddStatus'); if (sbBusy) return; sbBusy = true; b.disabled = true; add.textContent = '…';
-    try { const r = await sbFollowByPseudo(el.querySelector('#frAdd').value.trim()); toast(r.accepted ? 'Vous êtes maintenant amis avec ' + r.pseudo : 'Demande envoyée à ' + r.pseudo); sbBusy = false; render(); return; }
-    catch (e) { add.textContent = '❌ ' + (e.message || 'Échec'); b.disabled = false; }
-    sbBusy = false;
-  };
 });
+
+// Fenêtre « Ajouter un ami » : UN champ qui filtre les profils visibles (« Ajouter » sur chacun) ; si le pseudo tapé n'est
+// pas dans la liste, une ligne « Envoyer une demande à « … » » (profil trouvable mais hors des 300 plus récents).
+// people = profils proposés (peopleToSuggest) ou null si la liste n'a pas pu être chargée.
+function openAddFriendSheet(people) {
+  const list = (people || []).slice();
+  let shown = 30, changed = false;
+  showModal(`<h2>Ajouter un ami</h2>
+    <input class="input" id="afQ" placeholder="Rechercher un pseudo" autocapitalize="off" autocomplete="off" style="margin:2px 0 8px">
+    <div class="sheet-scroll" id="afList"></div>
+    <div class="row"><button class="btn ghost" data-close>Fermer</button></div>`,
+    (root) => {
+      sheetStyle(root);
+      const q = root.querySelector('#afQ'), box = root.querySelector('#afList');
+      const row = (p, btn, sub) => `<div class="friend-row">${avatarHtml(_avatarCache.get(p.id), p.pseudo)}<span style="flex:1"><b>${esc(p.pseudo)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${btn}</div>`;
+      const run = (b, fn) => async () => {
+        if (sbBusy) return; sbBusy = true; b.disabled = true;
+        try { const r = await fn(); changed = true; toast(r.accepted ? 'Vous êtes maintenant amis avec ' + r.pseudo : 'Demande envoyée à ' + r.pseudo);
+          const i = list.findIndex(x => x.pseudo.toLowerCase() === r.pseudo.toLowerCase()); if (i >= 0) list.splice(i, 1);
+          if (q.value.trim().toLowerCase() === r.pseudo.toLowerCase()) q.value = '';
+          sbBusy = false; draw(); return; }
+        catch (e) { toast('Échec : ' + (e.message || '')); b.disabled = false; }
+        sbBusy = false;
+      };
+      const draw = () => {
+        const t = q.value.trim(), tl = t.toLowerCase();
+        const hits = tl ? list.filter(p => p.pseudo.toLowerCase().includes(tl)) : list;
+        const exact = hits.some(p => p.pseudo.toLowerCase() === tl);
+        const byPseudo = t && !exact && /^[A-Za-z0-9_.-]{3,20}$/.test(t);
+        box.innerHTML = (people ? '' : '<p class="hint" style="color:var(--muted)">Liste indisponible (connexion ?). Tapez le pseudo exact de votre ami.</p>')
+          + (people && !tl && !list.length ? '<p class="hint" style="color:var(--muted)">Personne d’autre pour l’instant. Les profils rendus visibles apparaîtront ici ; sinon, tapez le pseudo exact de votre ami.</p>' : '')
+          + hits.slice(0, shown).map(p => row(p, `<button class="btn sm" data-add="${esc(p.id)}">${icon('plus')} Ajouter</button>`, '')).join('')
+          + (hits.length > shown ? '<button class="btn sm ghost" id="afMore" style="margin-top:6px">Voir plus</button>' : '')
+          + (byPseudo ? `<div class="friend-row"><span class="avatar">?</span><span style="flex:1"><b>${esc(t)}</b><small>${hits.length ? 'Pas dans la liste ?' : 'Personne dans la liste avec ce pseudo'}</small></span><button class="btn sm primary" id="afSend">Envoyer une demande</button></div>` : '')
+          + (tl && !hits.length && !byPseudo ? '<p class="hint" style="color:var(--muted)">Aucun pseudo ne correspond.</p>' : '');
+        box.querySelectorAll('[data-add]').forEach(b => b.onclick = run(b, () => sbAskFriend(list.find(x => x.id === b.dataset.add))));
+        const s = box.querySelector('#afSend'); if (s) s.onclick = run(s, () => sbFollowByPseudo(t));
+        const m = box.querySelector('#afMore'); if (m) m.onclick = () => { shown += 30; draw(); };
+        sbLoadAvatars(hits.slice(0, shown).map(p => p.id)).then(n => { if (n && box.isConnected) draw(); }).catch(() => {});
+      };
+      q.oninput = () => { shown = 30; draw(); };
+      draw();
+      // Fermée après au moins une demande : la page Amis se redessine (« Demandes envoyées », nouveaux amis).
+      const mr = document.getElementById('modalRoot');
+      const obs = new MutationObserver(() => { if (!mr.children.length) { obs.disconnect(); if (changed && currentRoute().split('/')[0] === 'friends') render(); } });
+      obs.observe(mr, { childList: true });
+    });
+}
 
 // Ouvre une œuvre vue sur le profil d'un ami : ma fiche si elle est dans ma bibliothèque, sinon l'aperçu TMDB.
 // Anciens résumés sans identifiant : on cherche par le nom (bibliothèque, puis recherche TMDB).
