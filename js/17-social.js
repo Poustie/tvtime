@@ -220,9 +220,54 @@ async function sbFollowByPseudo(pseudo) {
   const hit = (rows || []).find(r => r.pseudo.toLowerCase() === pseudo.toLowerCase());
   if (!hit) throw new Error('Aucun profil visible avec ce pseudo (son propriétaire doit cocher « Rendre mon profil visible » dans Mon compte)');
   if (hit.id === sbSession.uid) throw new Error('C\'est votre propre pseudo 🙂');
-  const back = (await sbApi('follows?follower=eq.' + hit.id + '&followed=eq.' + sbSession.uid + '&select=follower')) || [];
-  await sbApi('follows', { method: 'POST', json: { follower: sbSession.uid, followed: hit.id }, headers: { Prefer: 'return=minimal' } });
-  return { pseudo: hit.pseudo, accepted: back.length > 0 };
+  return sbAskFriend(hit);
+}
+// Envoie une demande d'ami (ou accepte, si l'autre a déjà demandé). On note à qui on a demandé (userState.friendAsked) :
+// si plus tard cette personne n'est ni amie ni « en attente », c'est qu'elle a refusé → plus proposée dans « Personnes à ajouter ».
+async function sbAskFriend(p) {
+  if (!isUuid(p.id) || p.id === sbSession.uid) throw new Error('Profil invalide');
+  const back = (await sbApi('follows?follower=eq.' + p.id + '&followed=eq.' + sbSession.uid + '&select=follower')) || [];
+  try { await sbApi('follows', { method: 'POST', json: { follower: sbSession.uid, followed: p.id }, headers: { Prefer: 'return=minimal' } }); }
+  catch (e) { if (!/déjà envoyée/.test(e.message || '')) throw e; } // déjà demandé (autre appareil) : c'est bon
+  friendHide(p.id);
+  return { pseudo: p.pseudo, accepted: back.length > 0 };
+}
+// Personnes à ne plus proposer : à qui j'ai demandé, que j'ai refusé ou retiré de mes amis (userState.friendAsked = id → date).
+// Encore amies ou en attente, elles sont de toute façon exclues ; sinon c'est un refus (ou un retrait) → plus proposées.
+function friendHide(id) {
+  if (!isUuid(id)) return;
+  if (!userState.friendAsked || typeof userState.friendAsked !== 'object') userState.friendAsked = {};
+  userState.friendAsked[id] = new Date().toISOString();
+  scheduleSaveState();
+}
+// « Personnes à ajouter » : profils visibles, sauf moi, mes amis, mes demandes en attente, ceux qui m'ont déjà demandé
+// (ils sont dans « Demandes d'ami ») et ceux qui ont refusé ma demande (demandés autrefois, ni amis ni en attente). Récents d'abord.
+function peopleToSuggest(profiles, me, L, asked) {
+  const skip = new Set([...(L.friends || []), ...(L.outgoing || []), ...(L.incoming || [])].map(p => p.id));
+  const seen = new Set();
+  return (profiles || []).filter(p => {
+    if (!p || !isUuid(p.id) || p.id === me || seen.has(p.id)) return false;
+    seen.add(p.id);
+    return !skip.has(p.id) && !(asked && asked[p.id]); // déjà demandé et plus en attente = refusé (ou retiré de ses amis)
+  }).sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+}
+// Sans les photos (jusqu'à 300 profils) ; gardé 5 min en mémoire pour ne pas tout retélécharger après chaque « Ajouter ».
+let _pubCache = null;
+async function sbLoadPublicProfiles() {
+  if (_pubCache && _pubCache.uid === sbSession.uid && Date.now() - _pubCache.at < 5 * 60000) return _pubCache.rows;
+  const rows = (await sbApi('profiles?is_public=eq.true&id=neq.' + sbSession.uid + '&select=id,pseudo,updated_at&order=updated_at.desc&limit=300')) || [];
+  _pubCache = { uid: sbSession.uid, at: Date.now(), rows };
+  return rows;
+}
+// Photos des seuls profils affichés (gardées en mémoire).
+const _avatarCache = new Map();
+async function sbLoadAvatars(ids) {
+  const todo = ids.filter(id => isUuid(id) && !_avatarCache.has(id));
+  if (!todo.length) return false;
+  const rows = (await sbApi('profiles?id=in.(' + todo.join(',') + ')&select=id,avatar')) || [];
+  for (const id of todo) _avatarCache.set(id, null);
+  for (const r of rows) _avatarCache.set(r.id, r.avatar || null);
+  return true;
 }
 
 // Bouton « Mon compte » (avatar) en haut à droite des 4 onglets : mène au profil, aux réglages et à la connexion.
@@ -274,8 +319,8 @@ async function fillAccountProfile(box) {
   box.innerHTML = `<div class="panel"><h3>Mon profil</h3>
       <input type="file" id="frAvatar" accept="image/*" hidden>`
     + `
-      <label class="check-row" style="display:flex;gap:10px;margin-top:12px;cursor:pointer"><input type="checkbox" id="frPublic" ${pub ? 'checked' : ''}><span>Me rendre trouvable par mon pseudo</span></label>
-      <p class="hint" style="color:var(--muted);margin:6px 0 0 26px">Votre pseudo et votre photo permettent à vos amis de vous trouver ; vos séries et votre activité ne sont visibles que par vos amis.</p>
+      <label class="check-row" style="display:flex;gap:10px;margin-top:12px;cursor:pointer"><input type="checkbox" id="frPublic" ${pub ? 'checked' : ''}>      <span>Rendre mon profil visible</span></label>
+            <p class="hint" style="color:var(--muted);margin:6px 0 0 26px">Votre pseudo et votre photo apparaissent dans « Personnes à ajouter » (onglet Amis) et on peut vous trouver par votre pseudo. Vous acceptez ou refusez chaque demande ; vos séries et votre activité ne sont visibles que par vos amis.</p>
       ${pub ? `<div style="margin-left:26px">
         <label class="check-row"><input type="checkbox" data-share="watching" ${shareOpt('watching') ? 'checked' : ''}> Mes séries en cours</label>
         <label class="check-row"><input type="checkbox" data-share="recent" ${shareOpt('recent') ? 'checked' : ''}> Mon activité récente</label>
@@ -502,17 +547,19 @@ route('friends', async (el) => {
     return;
   }
   const { friends, incoming, outgoing } = L;
-  const [recs, revs] = await Promise.all([
+  const [recs, revs, pub] = await Promise.all([
     sbLoadRecos().catch(() => []),
     sbFeedReviews(friends).catch(() => []),
+    sbLoadPublicProfiles().catch(() => null),
   ]);
+  const people = pub ? peopleToSuggest(pub, sbSession.uid, L, userState.friendAsked) : [];
   const feed = [];
   for (const f of friends) for (const g of ((f.snapshot && f.snapshot.recent) || [])) feed.push({ f, g });
   feed.sort((a, b) => String(b.g.at).localeCompare(String(a.g.at)));
   const lastOf = (f) => { const g = f.snapshot && f.snapshot.recent && f.snapshot.recent[0]; return g ? `${activityText(g)} · ${fmtAgo(g.at)}` : (f.snapshot ? 'Rien de partagé pour l\'instant' : 'Profil pas encore publié'); };
   const person = (f, actions, sub) => `<div class="friend-row">${avatarHtml(f.avatar, f.pseudo)}<span style="flex:1"><b>${esc(f.pseudo)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${actions}</div>`;
   el.innerHTML = `${head}
-    ${sbProfile.is_public ? '' : `<div class="panel"><p class="hint" style="color:var(--muted);margin:0">🔒 Vous êtes introuvable : vos amis ne peuvent pas vous trouver avec votre pseudo. <a href="#/profile">Me rendre trouvable</a></p></div>`}
+    ${sbProfile.is_public ? '' : `<div class="panel"><p class="hint" style="color:var(--muted);margin:0">🔒 Votre profil est invisible : vous n’apparaissez pas dans « Personnes à ajouter » et personne ne peut vous trouver par votre pseudo. <a href="#/profile" id="frMakePublic" style="color:var(--accent-ink, var(--accent));text-decoration:underline">Rendre mon profil visible</a></p></div>`}
     ${incoming.length ? `<div class="panel fr-requests"><h3>${icon('mail')} Demandes d'ami <span style="color:var(--muted);font-weight:400">· ${incoming.length}</span></h3>
       ${incoming.map(f => person(f, `<button class="btn sm primary" data-accept="${esc(f.id)}">Accepter</button><button class="btn sm ghost" data-refuse="${esc(f.id)}">Refuser</button>`, 'veut être votre ami(e)')).join('')}</div>` : ''}
     ${friends.length ? `<div class="fr-stories">${friends.map(f => `<a class="fr-story" href="#/friend/${esc(f.id)}">${avatarHtml(f.avatar, f.pseudo)}<span>${esc(f.pseudo)}</span></a>`).join('')}<button type="button" class="fr-story fr-story-add" id="frStoryAdd"><span class="avatar">＋</span><span>Ajouter</span></button></div>` : ''}
@@ -524,6 +571,12 @@ route('friends', async (el) => {
       <div class="row" style="display:flex;gap:10px"><input class="input" id="frAdd" placeholder="Son pseudo" autocapitalize="off" autocomplete="off" style="flex:1"><button class="btn primary" id="frAddBtn">Envoyer</button></div>
       <span id="frAddStatus" class="sub"></span>
     </div>
+    ${pub ? `<div class="panel" id="frPeople"><h3>${icon('users')} Personnes à ajouter <span style="color:var(--muted);font-weight:400">· ${people.length}</span></h3>
+      ${people.length > 6 ? '<input class="input" id="frPeopleQ" placeholder="Filtrer par pseudo" autocapitalize="off" autocomplete="off" style="margin:4px 0 6px">' : ''}
+      <div id="frPeopleList"></div>
+      <button class="btn sm ghost" id="frPeopleMore" hidden>Voir plus</button>
+      ${people.length ? '' : '<p class="hint" style="color:var(--muted)">Personne d’autre pour l’instant : les profils rendus visibles dans Mon compte apparaîtront ici.</p>'}
+    </div>` : ''}
     <div class="panel"><h3>Mes amis <span style="color:var(--muted);font-weight:400">· ${friends.length}</span></h3>
       ${friends.length ? friends.map(f => `<a class="friend-row" href="#/friend/${esc(f.id)}">${avatarHtml(f.avatar, f.pseudo)}<span><b>${esc(f.pseudo)}</b><small>${esc(lastOf(f))}</small></span></a>`).join('')
         : '<p class="hint" style="color:var(--muted)">Personne pour l\'instant. Envoyez une demande avec le pseudo d\'un ami : vous serez amis quand il l\'aura acceptée.</p>'}
@@ -539,11 +592,34 @@ route('friends', async (el) => {
   });
   const goAdd = () => { const p = el.querySelector('#frAddPanel'); if (p) p.scrollIntoView({ behavior: 'smooth', block: 'center' }); const i = el.querySelector('#frAdd'); if (i) setTimeout(() => i.focus({ preventScroll: true }), 350); };
   ['#frStoryAdd', '#frEmptyAdd'].forEach(q => { const b = el.querySelector(q); if (b) b.onclick = goAdd; });
+  const mp = el.querySelector('#frMakePublic'); if (mp) mp.onclick = () => { _acctEditOpen = true; }; // Mon compte s'ouvre sur la case
   const fdBox = el.querySelector('#fdList'); if (fdBox) paintFeed(fdBox, revs);
   wireRecoSection(el, recs, friends);
   act('[data-accept]', async (b) => { await sbAcceptFriend(b.dataset.accept); toast('Vous êtes maintenant amis'); });
-  act('[data-refuse]', async (b) => { await sbRemoveFriend(b.dataset.refuse); toast('Demande refusée'); });
-  act('[data-cancel]', async (b) => { await sbRemoveFriend(b.dataset.cancel); toast('Demande annulée'); });
+  act('[data-refuse]', async (b) => { await sbRemoveFriend(b.dataset.refuse); friendHide(b.dataset.refuse); toast('Demande refusée'); });
+  act('[data-cancel]', async (b) => { await sbRemoveFriend(b.dataset.cancel); if (userState.friendAsked) { delete userState.friendAsked[b.dataset.cancel]; scheduleSaveState(); } toast('Demande annulée'); });
+  // Personnes à ajouter : 30 par 30, filtre par pseudo (sans nouvelle requête).
+  const plist = el.querySelector('#frPeopleList');
+  if (plist) {
+    let shown = 30;
+    const q = el.querySelector('#frPeopleQ'), more = el.querySelector('#frPeopleMore');
+    const drawPeople = () => {
+      const t = q ? q.value.trim().toLowerCase() : '';
+      const list = t ? people.filter(p => p.pseudo.toLowerCase().includes(t)) : people;
+      plist.innerHTML = list.slice(0, shown).map(p => person(Object.assign({}, p, { avatar: _avatarCache.get(p.id) }), `<button class="btn sm" data-padd="${esc(p.id)}">${icon('plus')} Ajouter</button>`, '')).join('')
+        + (t && !list.length ? '<p class="hint" style="color:var(--muted)">Aucun pseudo ne correspond. Essayez son pseudo exact dans « Ajouter un ami ».</p>' : '');
+      more.hidden = list.length <= shown;
+      act('#frPeopleList [data-padd]', async (b) => {
+        const p = people.find(x => x.id === b.dataset.padd);
+        const r = await sbAskFriend(p);
+        toast(r.accepted ? 'Vous êtes maintenant amis avec ' + r.pseudo : 'Demande envoyée à ' + r.pseudo);
+      });
+      sbLoadAvatars(list.slice(0, shown).map(p => p.id)).then(n => { if (n && plist.isConnected) drawPeople(); }).catch(() => {});
+    };
+    if (q) q.oninput = () => { shown = 30; drawPeople(); };
+    more.onclick = () => { shown += 30; drawPeople(); };
+    drawPeople();
+  }
   el.querySelector('#frAddBtn').onclick = async (ev) => {
     const b = ev.currentTarget, add = el.querySelector('#frAddStatus'); if (sbBusy) return; sbBusy = true; b.disabled = true; add.textContent = '…';
     try { const r = await sbFollowByPseudo(el.querySelector('#frAdd').value.trim()); toast(r.accepted ? 'Vous êtes maintenant amis avec ' + r.pseudo : 'Demande envoyée à ' + r.pseudo); sbBusy = false; render(); return; }
@@ -610,9 +686,10 @@ route('friend', async (el, rest) => {
   });
   el.querySelector('#frUnfollow').onclick = async (ev) => {
     if (!confirm('Retirer ' + p.pseudo + ' de vos amis ?')) return;
-    ev.currentTarget.disabled = true;
-    try { await sbRemoveFriend(id); location.hash = '#/friends'; }
-    catch (e) { toast('Échec : ' + (e.message || '')); ev.currentTarget.disabled = false; }
+    const btn = ev.currentTarget; // null après un await
+    btn.disabled = true;
+    try { await sbRemoveFriend(id); friendHide(id); location.hash = '#/friends'; }
+    catch (e) { toast('Échec : ' + (e.message || '')); btn.disabled = false; }
   };
 });
 

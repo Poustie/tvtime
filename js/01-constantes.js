@@ -15,6 +15,11 @@ const MOVIE_DEFAULT_RUNTIME = 115; // durée moyenne d'un film (min) quand incon
 
 // Notes de version (les plus récentes en premier), affichées dans #/changelog.
 const CHANGELOG = [
+  { id: 80, date: '3 décembre 2026', title: 'Personnes à ajouter', items: [
+    'Onglet Amis : nouveau bloc « Personnes à ajouter » avec les profils visibles. Un bouton « Ajouter » envoie la demande ; l’autre personne l’accepte ou la refuse, comme avant.',
+    'Une personne qui a refusé votre demande ne vous est plus proposée (son pseudo reste utilisable dans « Ajouter un ami »).',
+    'Mon compte : « Rendre mon profil visible » = apparaître dans cette liste et être trouvable par son pseudo. Vos séries et votre activité restent réservées à vos amis.',
+  ] },
   { id: 79, date: '1er décembre 2026', title: 'Petites finitions', items: [
     'Explorer : un titre ajouté avec ＋ est marqué tout de suite dans toutes les rangées où il apparaît, pas seulement celle touchée.',
     'Plus de liseré bleu en appuyant longuement sur une affiche.',
