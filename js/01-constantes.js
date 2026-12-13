@@ -15,6 +15,10 @@ const MOVIE_DEFAULT_RUNTIME = 115; // durée moyenne d'un film (min) quand incon
 
 // Notes de version (les plus récentes en premier), affichées dans #/changelog.
 const CHANGELOG = [
+  { id: 82, date: '13 décembre 2026', title: 'La plateforme suit l’épisode précédent', items: [
+    'Un épisode coché « vu » reprend la plateforme de l’épisode d’avant quand elle diffère de celle de la série (ex. série sur Netflix, saison 4 sur Canal+ : choisissez Canal+ une fois, les épisodes suivants suivent).',
+    '« Annuler » retire aussi cette plateforme reprise.',
+  ] },
   { id: 81, date: '3 décembre 2026', title: 'Ajouter un ami, plus simple', items: [
     'Onglet Amis : touchez « ＋ Ajouter » à côté de vos amis. Une seule fenêtre : cherchez un pseudo, la liste des profils visibles se filtre, et « Ajouter » envoie la demande.',
     'Pseudo absent de la liste ? « Envoyer une demande » directement depuis la même fenêtre.',

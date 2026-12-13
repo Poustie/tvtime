@@ -687,6 +687,9 @@ function wireEpisodes(container, sh, season, onChange, opts) {
       const seen = isSeen(sh, season, n);
       row.classList.toggle('seen', seen);
       row.querySelector('.check').classList.toggle('on', seen);
+      const tag = row.querySelector('.epname .pf-tag'), want = epPfTagHtml(sh, epKey(sh.key, season, n)); // plateforme reprise de l'épisode précédent
+      if (tag) tag.remove();
+      if (want) row.querySelector('.epname small').insertAdjacentHTML('beforebegin', want);
       repaintPass(sh);
       updateSyncStatus(); onChange();
       // When checking (not unchecking) a mid-season episode, offer to also mark
@@ -1160,6 +1163,32 @@ function offerShowPlatform(sh, season, n) {
   if (!sh || showPlatformOf(sh.key) || _pfOffered.has(sh.key)) return;
   _pfOffered.add(sh.key);
   queuePlatformOffer(() => openShowPlatformSheet(sh), `✓ ${displayName(sh)} · ${epTag(sh, season, n)} vu`);
+}
+// Épisode coché « vu » sans plateforme propre : il reprend celle de l'épisode vu juste avant (ordre saison / épisode),
+// si celui-ci en a une différente de la série (ex. série sur Netflix, saison 4 sur Canal+ : on ne la remet pas à chaque épisode).
+function prevEpPlatform(sh, season, n) {
+  const k = epKey(sh.key, season, n);
+  let best = null, bs = -1, bn = -1;
+  for (const kk of sh.seenKeys) {
+    if (kk === k) continue;
+    const p = kk.split('|'), s = +p[p.length - 2], e = +p[p.length - 1];
+    if (s <= 0 && season > 0) continue; // épisodes spéciaux : pas un « précédent »
+    if ((s < season || (s === season && e < n)) && (s > bs || (s === bs && e > bn))) { bs = s; bn = e; best = kk; }
+  }
+  const code = best ? epOwnPlatformOf(best) : '';
+  return code && !pfSame(code, showPlatformOf(sh.key)) ? code : '';
+}
+function inheritEpPlatform(sh, season, n) {
+  const k = epKey(sh.key, season, n);
+  if (!sh || epOwnPlatformOf(k)) return '';
+  const code = prevEpPlatform(sh, season, n);
+  if (code) setPlatformCode('epPlatform', k, code);
+  return code;
+}
+// Décoché : on retire la plateforme si c'est celle reprise de l'épisode précédent (elle sera reprise à nouveau au prochain « vu »).
+function dropInheritedEpPlatform(sh, season, n) {
+  const k = epKey(sh.key, season, n), own = epOwnPlatformOf(k);
+  if (own && own === prevEpPlatform(sh, season, n)) setPlatformCode('epPlatform', k, '');
 }
 function offerMoviePlatform(name) {
   if (moviePlatformOf(name)) return;

@@ -212,6 +212,7 @@ function toggleSeen(sh, season, number, seen) {
     if (!hadRemove || !inBase) userState.seenAdd[k] = { at: new Date().toISOString().slice(0, 19).replace('T', ' ') };
     // Épisode vu d'une série sans plateforme (commencée ou non) : le message du bas proposera « 📺 Où ? »,
     // au plus une fois par série et par session (offerShowPlatform, 12-fiches-serie-episode.js)
+    if (typeof inheritEpPlatform === 'function') inheritEpPlatform(sh, season, number); // même plateforme que l'épisode précédent
     if (typeof offerShowPlatform === 'function') offerShowPlatform(sh, season, number);
   } else {
     sh.seenKeys.delete(k);
@@ -219,6 +220,7 @@ function toggleSeen(sh, season, number, seen) {
     if (hadAdd) delete userState.seenAdd[k];
     const inExport = !!(MODEL && MODEL.exportKeys && MODEL.exportKeys.has(k)); // vu dans l'export, même si la numérotation est incertaine
     if (!hadAdd || inBase || inExport) userState.seenRemove[k] = true; // un épisode de l'export doit être retiré explicitement
+    if (typeof dropInheritedEpPlatform === 'function') dropInheritedEpPlatform(sh, season, number);
   }
   scheduleSaveState();
   if (MODEL) MODEL.seenCount = computeSeenCount(); // MODEL peut être nul juste après un renouvellement de saison
@@ -226,7 +228,7 @@ function toggleSeen(sh, season, number, seen) {
 // Copie exacte des données d'une série pour des épisodes donnés + son état (arrêtée, épinglée, « à voir plus tard », revisionnage,
 // dernière activité) : « Annuler » (Tout vu / Tout revu / Tout non vu / ✓ Vu des Prochains épisodes) les remet TELLES QUELLES,
 // en écrivant userState directement (pas via les setters, qui recréeraient des dates du jour et relanceraient la reprise de la série).
-const SNAP_EP_MAPS = ['seenAdd', 'seenRemove', 'rewatch', 'rewatchDates', 'rewatchAt', 'emotions', 'ratings'];
+const SNAP_EP_MAPS = ['seenAdd', 'seenRemove', 'rewatch', 'rewatchDates', 'rewatchAt', 'emotions', 'ratings', 'epPlatform'];
 const SNAP_SHOW_MAPS = ['rewatching', 'rewatchTs', 'rewatchActivity', 'archived', 'watchlist', 'pinnedWatching'];
 function snapshotEpisodes(sh, keys) {
   const snap = { sh, keys: keys.slice(), ep: {}, show: {}, seen: keys.filter(k => sh.seenKeys.has(k)), archived: sh.archived, followed: sh.followed, lastSeenAt: sh.lastSeenAt };
