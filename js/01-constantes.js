@@ -15,6 +15,10 @@ const MOVIE_DEFAULT_RUNTIME = 115; // durée moyenne d'un film (min) quand incon
 
 // Notes de version (les plus récentes en premier), affichées dans #/changelog.
 const CHANGELOG = [
+  { id: 83, date: '21 décembre 2026', title: 'Recherches récentes et musiques', items: [
+    'Explorer : touchez le champ de recherche vide pour retrouver vos 8 dernières recherches (✕ pour en effacer une, « Tout effacer »).',
+    'Fiches épisode, série et film : nouveau bloc « 🎵 Musiques » avec la liste des chansons sur Tunefind (scène par scène) et un raccourci vers Shazam pour reconnaître une musique pendant qu’elle passe.',
+  ] },
   { id: 82, date: '13 décembre 2026', title: 'La plateforme suit l’épisode précédent', items: [
     'Un épisode coché « vu » reprend la plateforme de l’épisode d’avant quand elle diffère de celle de la série (ex. série sur Netflix, saison 4 sur Canal+ : choisissez Canal+ une fois, les épisodes suivants suivent).',
     '« Annuler » retire aussi cette plateforme reprise.',

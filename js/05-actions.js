@@ -171,7 +171,7 @@ function showAboutHtml(sh, meta) {
     infoRow('Mes visionnages', watchInfo),
     infoRow('Revisionnages', showRewatchHistoryHtml(sh)),
   ].join('');
-  return `<div class="about">${infoBlock(rows)}${providersHtml(meta.providers)}${castHtml(meta.cast)}${trailerHtml(meta.trailer)}${relatedSlotHtml()}</div>`;
+  return `<div class="about">${infoBlock(rows)}${providersHtml(meta.providers)}${musicBlockHtml(tfShowUrl(sh, 0, meta.originalName), tfTitle(meta.originalName || originalNameOf(sh), sh.name) || displayName(sh), 'cette série')}${castHtml(meta.cast)}${trailerHtml(meta.trailer)}${relatedSlotHtml()}</div>`;
 }
 function movieAboutHtml(m, meta) {
   const rt = (meta && meta.runtime) || m.runtime;
@@ -188,7 +188,8 @@ function movieAboutHtml(m, meta) {
     infoRow('Reprise', movieProgressOf(m) ? `${Math.floor(movieProgressOf(m) / 60)}h${String(movieProgressOf(m) % 60).padStart(2, '0')}` + (rt ? ` / ${Math.floor(rt / 60)}h${String(rt % 60).padStart(2, '0')}` : '') + ' vues' : ''),
     infoRow('Mon visionnage', watchInfo),
   ].join('');
-  return `<div class="about">${infoBlock(rows)}${providersHtml(meta && meta.providers)}${castHtml(meta && meta.cast)}${trailerHtml(meta && meta.trailer)}${relatedSlotHtml()}</div>`;
+  const year = (meta && meta.release ? String(meta.release).slice(0, 4) : '') || movieYearOrKey(m);
+  return `<div class="about">${infoBlock(rows)}${providersHtml(meta && meta.providers)}${musicBlockHtml(tfMovieUrl(m, year), `${tfTitle(originalTitleOf(m), splitMovieKey(m.name).title) || movieDisplayName(m)} ${year || ''} movie`, 'ce film')}${castHtml(meta && meta.cast)}${trailerHtml(meta && meta.trailer)}${relatedSlotHtml()}</div>`;
 }
 
 //////////////////////// Toggle actions ////////////////////////

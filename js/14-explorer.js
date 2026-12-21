@@ -305,7 +305,7 @@ async function exploreRowHits(row) {
 route('explore', async (el) => {
   el.innerHTML = `
     <div class="page-head"><h1>Explorer</h1>${acctBtn()}<span class="sub">Rechercher de nouvelles séries et films à ajouter</span></div>
-    ${hasKey() ? `<div class="explore-search"><input class="input" id="expQ" placeholder="Rechercher une série ou un film…" autocomplete="off"></div>
+    ${hasKey() ? `<div class="explore-search"><input class="input" id="expQ" placeholder="Rechercher une série ou un film…" autocomplete="off" enterkeyhint="search"><div class="recent-searches" id="expRecent" hidden></div></div>
     <div class="exp-genres" id="expGenres"></div>
     <div id="expResults" class="explore-results"></div>`
       : needKeyHtml("L'exploration a besoin d'une clé TMDB pour rechercher des séries et des films.")}`;
@@ -423,7 +423,32 @@ route('explore', async (el) => {
       wireExpHits(results, hits, ownedKey);
     } catch { if (my === seq) results.innerHTML = `<div class="empty">Erreur de recherche.</div>`; }
   };
-  input.oninput = () => { exploreQuery = input.value; clearTimeout(deb); deb = setTimeout(doSearch, 320); };
+  input.oninput = () => { exploreQuery = input.value; clearTimeout(deb); deb = setTimeout(doSearch, 320); paintRecent(); };
+  // Anciennes recherches (8 dernières, sur cet appareil) : affichées sous le champ quand il est vide et touché.
+  // Une recherche est retenue quand on la valide (Entrée / clavier fermé) ou qu'on touche un résultat.
+  const recentEl = el.querySelector('#expRecent');
+  const paintRecent = () => {
+    const list = recentSearches();
+    const show = document.activeElement === input && !input.value.trim() && list.length;
+    recentEl.hidden = !show;
+    if (!show) return;
+    recentEl.innerHTML = `<div class="rs-head"><span>Recherches récentes</span><button type="button" class="rs-clear" data-rsclear>Tout effacer</button></div>`
+      + list.map((t, i) => `<div class="rs-item"><button type="button" class="rs-go" data-rs="${i}">${icon('clock')} <span>${esc(t)}</span></button><button type="button" class="rs-del" data-rsdel="${i}" aria-label="Effacer cette recherche">✕</button></div>`).join('');
+  };
+  // pointerdown + preventDefault : le champ garde le focus (la liste ne disparaît pas avant le toucher).
+  recentEl.addEventListener('pointerdown', (ev) => { if (ev.target.closest('button')) ev.preventDefault(); });
+  recentEl.onclick = (ev) => {
+    const go = ev.target.closest('[data-rs]'), del = ev.target.closest('[data-rsdel]');
+    const list = recentSearches();
+    if (go) { input.value = exploreQuery = list[+go.dataset.rs]; rememberSearch(input.value); input.blur(); recentEl.hidden = true; clearTimeout(deb); doSearch(); return; }
+    if (del) { list.splice(+del.dataset.rsdel, 1); saveRecentSearches(list); paintRecent(); return; }
+    if (ev.target.closest('[data-rsclear]')) { saveRecentSearches([]); paintRecent(); }
+  };
+  input.addEventListener('focus', paintRecent);
+  input.addEventListener('blur', () => setTimeout(paintRecent, 150));
+  input.addEventListener('change', () => rememberSearch(input.value));
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { rememberSearch(input.value); input.blur(); } });
+  results.addEventListener('click', (ev) => { if (ev.target.closest('.exp-hit') && input.value.trim().length >= 2) rememberSearch(input.value); }, true);
   await doSearch();
 });
 
@@ -489,6 +514,18 @@ route('preview', async (el, rest) => {
     }
   } catch { pv.innerHTML = `<div class="empty"><div class="big">⚠️</div>Impossible de charger l'aperçu.</div>`; }
 });
+
+// Anciennes recherches d'Explorer : sur cet appareil seulement (localStorage), 8 au plus, la plus récente d'abord, sans doublon.
+const RECENT_KEY = LS_NS + '_recentSearches';
+function recentSearches() {
+  try { const l = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); return Array.isArray(l) ? l.filter(x => typeof x === 'string' && x.trim()).slice(0, 8) : []; } catch { return []; }
+}
+function saveRecentSearches(l) { try { localStorage.setItem(RECENT_KEY, JSON.stringify(l.slice(0, 8))); } catch {} }
+function rememberSearch(t) {
+  t = String(t || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (t.length < 2) return;
+  saveRecentSearches([t, ...recentSearches().filter(x => x.toLowerCase() !== t.toLowerCase())]);
+}
 
 // Returns (tmdbHit) -> key of the matching show/movie already in the library, or null.
 // Le même titre ne suffit pas : une œuvre déjà reliée à un AUTRE id TMDB, ou d'une autre année,

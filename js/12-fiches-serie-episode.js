@@ -250,6 +250,7 @@ route('episode', async (el, rest) => {
     </div>
     ${rows ? `<div class="about" style="margin-top:16px">${infoBlock(rows)}</div>` : ''}
     ${guestsHtml}
+    <div class="about" style="margin-top:16px">${(() => { const on = (tmdbId && tmdbCache.shows[tmdbId] && tmdbCache.shows[tmdbId].originalName) || ''; return musicBlockHtml(tfShowUrl(sh, dsp.s, on), `${tfTitle(on || originalNameOf(sh), sh.name) || displayName(sh)} season ${dsp.s} episode ${dsp.n}`, 'cet épisode'); })()}</div>
     ${reviewsSectionHtml()}`;
 
   const reviews = wireReviews(el, { lk: k, work: reviewWorkEp(tmdbId, season, n), seen, stars: () => epScore(k), what: 'l’épisode' });
@@ -885,6 +886,30 @@ function isMyProvider(x) {
 }
 // Vrai si l'œuvre est en streaming sur l'une de mes plateformes (sans requête).
 const onMyProviders = (p) => !!(p && (p.flatrate || []).some(isMyProvider));
+// ---- 🎵 Musiques : liens vers Tunefind (chansons par épisode / film, avec la scène) et Shazam ; aucune donnée gardée ----
+// Adresses Tunefind : /show/<nom>/season-N, /movie/<nom>-<année> (nom = titre anglais / original, minuscules, tirets).
+function tfSlug(s) {
+  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/&/g, ' and ').replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+// Titre utilisable pour l'adresse : le premier en alphabet latin (titre original, puis nom de l'export TV Time, en anglais).
+const tfTitle = (...names) => names.find(n => n && /[a-z0-9]/i.test(n) && !/[^\u0000-\u024f\s’'–—:!?.,&()-]/.test(n)) || '';
+function tfShowUrl(sh, season, orig) {
+  const t = tfSlug(tfTitle(orig || originalNameOf(sh), sh.name, displayName(sh)));
+  return t ? `https://www.tunefind.com/show/${t}${season ? '/season-' + season : ''}` : '';
+}
+function tfMovieUrl(m, year) {
+  const t = tfSlug(tfTitle(originalTitleOf(m), splitMovieKey(m.name).title, movieDisplayName(m)));
+  return t ? `https://www.tunefind.com/movie/${t}${year ? '-' + year : ''}` : '';
+}
+// what = 'cet épisode' | 'ce film' | 'cette série' ; web = recherche de secours (« Pas trouvé ? »).
+function musicBlockHtml(tfUrl, web, what) {
+  return `<div class="about-block music-block"><h3>${emojiIcon('🎵')} Musiques</h3>
+    <p class="hint">Une chanson vous plaît ? La liste des musiques de ${what}, scène par scène, est sur Tunefind. Shazam la reconnaît pendant qu’elle passe.</p>
+    <div class="music-links">${tfUrl ? `<a class="btn sm" href="${esc(tfUrl)}" target="_blank" rel="noopener">${icon('list')} Musiques de ${what} ↗</a>` : ''}
+      <a class="btn sm ghost" href="https://www.shazam.com/fr-fr" target="_blank" rel="noopener">${icon('search')} Ouvrir Shazam ↗</a></div>
+    <a class="music-alt" href="https://www.google.com/search?q=${encodeURIComponent(web + ' soundtrack')}" target="_blank" rel="noopener">Pas trouvé ? Chercher sur le web ↗</a></div>`;
+}
 function providersHtml(p) {
   if (!p) return '';
   const chip = (x, mine) => `<span class="prov-chip${mine ? ' mine' : ''}" title="${esc(x.name)}">${x.logo ? `<img src="${IMG(x.logo, 'w92')}" alt="${esc(x.name)}">` : ''}<span>${esc(x.name)}</span></span>`;
